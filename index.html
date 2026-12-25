@@ -1,0 +1,1478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Anti-Gravity Sudoku — 5-Phase Space Edition</title>
+  <style>
+    :root {
+      --bg-deep: #050814;
+      --bg-panel: rgba(10, 18, 40, 0.72);
+      --border-glow: rgba(76, 201, 240, 0.35);
+      --accent: #4cc9f0;
+      --accent-2: #a855f7;
+      --accent-3: #f59e0b;
+      --valid: #34d399;
+      --error: #f43f5e;
+      --text-main: #e6f1ff;
+      --text-dim: #8aa2c8;
+      --cell-bg: rgba(14, 24, 52, 0.78);
+      --cell-fixed-bg: rgba(24, 38, 76, 0.82);
+      --cell-selected: rgba(76, 201, 240, 0.25);
+      --cell-peer: rgba(76, 201, 240, 0.1);
+      --cell-match: rgba(168, 85, 247, 0.24);
+      --grid-line: rgba(138, 162, 200, 0.22);
+      --box-line: rgba(76, 201, 240, 0.72);
+      --phase-hue: 195;
+      --float-amp: 3.5px;
+      --float-dur: 3.2s;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow-x: hidden;
+      background: radial-gradient(ellipse at 20% 10%, #101b3d 0%, #060a18 55%, #02030a 100%);
+      color: var(--text-main);
+      font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    }
+
+    canvas#starfield {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .nebula {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 80% 20%, rgba(168, 85, 247, 0.14), transparent 40%),
+        radial-gradient(circle at 15% 85%, rgba(76, 201, 240, 0.14), transparent 45%),
+        radial-gradient(circle at 50% 50%, rgba(245, 158, 11, 0.05), transparent 55%);
+      transition: background 1s ease;
+    }
+
+    .app {
+      position: relative;
+      z-index: 1;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 18px 14px 28px;
+      gap: 14px;
+    }
+
+    /* Header */
+    .hud-header {
+      width: 100%;
+      max-width: 680px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-glow);
+      border-radius: 16px;
+      padding: 12px 18px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 0 28px rgba(76, 201, 240, 0.12);
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .brand h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: linear-gradient(90deg, #e6f1ff, #4cc9f0, #a855f7);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .brand .subtitle {
+      font-size: 0.76rem;
+      color: var(--text-dim);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .hud-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .icon-btn {
+      background: rgba(20, 34, 70, 0.85);
+      border: 1px solid rgba(76, 201, 240, 0.35);
+      color: var(--text-main);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.15s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .icon-btn:hover {
+      transform: translateY(-1px);
+      border-color: var(--accent);
+      box-shadow: 0 0 12px rgba(76, 201, 240, 0.35);
+    }
+
+    .icon-btn.muted {
+      border-color: rgba(244, 63, 94, 0.55);
+      color: #fda4af;
+    }
+
+    /* Phase bar */
+    .phase-bar {
+      width: 100%;
+      max-width: 680px;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+    }
+
+    .phase-pill {
+      background: var(--bg-panel);
+      border: 1px solid rgba(138, 162, 200, 0.22);
+      border-radius: 12px;
+      padding: 8px 6px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      backdrop-filter: blur(8px);
+    }
+
+    .phase-pill:hover {
+      border-color: rgba(76, 201, 240, 0.55);
+      transform: translateY(-1px);
+    }
+
+    .phase-pill.active {
+      border-color: var(--accent);
+      background: rgba(76, 201, 240, 0.18);
+      box-shadow: 0 0 16px rgba(76, 201, 240, 0.28);
+    }
+
+    .phase-pill.completed {
+      border-color: rgba(52, 211, 153, 0.65);
+      background: rgba(52, 211, 153, 0.14);
+    }
+
+    .phase-pill .p-num {
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .phase-pill.completed .p-num {
+      color: var(--valid);
+    }
+
+    .phase-pill .p-name {
+      font-size: 0.72rem;
+      color: var(--text-dim);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Telemetry strip */
+    .telemetry {
+      width: 100%;
+      max-width: 680px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: var(--bg-panel);
+      border: 1px solid rgba(138, 162, 200, 0.22);
+      border-radius: 12px;
+      padding: 8px 16px;
+      font-size: 0.84rem;
+      backdrop-filter: blur(8px);
+    }
+
+    .stat {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .stat-label {
+      color: var(--text-dim);
+      text-transform: uppercase;
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+    }
+
+    .stat-value {
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-main);
+    }
+
+    .stat-value.warn {
+      color: var(--accent-3);
+    }
+
+    .stat-value.danger {
+      color: var(--error);
+    }
+
+    /* Board container */
+    .board-stage {
+      perspective: 1100px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      max-width: 520px;
+    }
+
+    .board-wrap {
+      width: 100%;
+      max-width: 486px;
+      aspect-ratio: 1 / 1;
+      padding: 8px;
+      border-radius: 18px;
+      background: linear-gradient(145deg, rgba(16, 28, 60, 0.85), rgba(6, 12, 28, 0.92));
+      border: 1.5px solid var(--border-glow);
+      box-shadow:
+        0 0 40px rgba(76, 201, 240, 0.18),
+        inset 0 0 24px rgba(168, 85, 247, 0.12);
+      transition: transform 0.6s ease, box-shadow 0.6s ease, border-color 0.6s ease;
+    }
+
+    .board-wrap.phase-2 {
+      animation: orbitTilt 9s ease-in-out infinite;
+    }
+
+    .board-wrap.phase-3 {
+      animation: orbitTilt 7.5s ease-in-out infinite;
+      border-color: rgba(168, 85, 247, 0.55);
+      box-shadow: 0 0 45px rgba(168, 85, 247, 0.24), inset 0 0 24px rgba(76, 201, 240, 0.15);
+    }
+
+    .board-wrap.phase-4 {
+      animation: orbitTiltStrong 6.5s ease-in-out infinite;
+      border-color: rgba(245, 158, 11, 0.55);
+      box-shadow: 0 0 50px rgba(245, 158, 11, 0.22), inset 0 0 28px rgba(168, 85, 247, 0.22);
+    }
+
+    .board-wrap.phase-5 {
+      animation: orbitTiltStrong 5s ease-in-out infinite;
+      border-color: rgba(244, 63, 94, 0.62);
+      box-shadow: 0 0 58px rgba(244, 63, 94, 0.28), inset 0 0 32px rgba(76, 201, 240, 0.24);
+    }
+
+    @keyframes orbitTilt {
+      0%, 100% { transform: rotateX(0deg) rotateY(0deg); }
+      25% { transform: rotateX(1.6deg) rotateY(-1.8deg); }
+      50% { transform: rotateX(-1.2deg) rotateY(1.6deg); }
+      75% { transform: rotateX(1.0deg) rotateY(1.2deg); }
+    }
+
+    @keyframes orbitTiltStrong {
+      0%, 100% { transform: rotateX(0deg) rotateY(0deg) scale(1); }
+      25% { transform: rotateX(2.4deg) rotateY(-2.4deg) scale(1.005); }
+      50% { transform: rotateX(-2.2deg) rotateY(2.2deg) scale(0.996); }
+      75% { transform: rotateX(1.8deg) rotateY(2.0deg) scale(1.004); }
+    }
+
+    .sudoku-grid {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      grid-template-rows: repeat(9, 1fr);
+      width: 100%;
+      height: 100%;
+      border: 2px solid var(--box-line);
+      border-radius: 10px;
+      overflow: hidden;
+      background: rgba(5, 10, 24, 0.85);
+    }
+
+    .cell {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--cell-bg);
+      border-right: 1px solid var(--grid-line);
+      border-bottom: 1px solid var(--grid-line);
+      cursor: pointer;
+      transition: background 0.16s ease, box-shadow 0.16s ease;
+      overflow: hidden;
+    }
+
+    .cell.box-right {
+      border-right: 2px solid var(--box-line);
+    }
+
+    .cell.box-bottom {
+      border-bottom: 2px solid var(--box-line);
+    }
+
+    .cell.no-right {
+      border-right: none;
+    }
+
+    .cell.no-bottom {
+      border-bottom: none;
+    }
+
+    .cell.fixed {
+      background: var(--cell-fixed-bg);
+    }
+
+    .cell.peer {
+      background: var(--cell-peer);
+    }
+
+    .cell.match {
+      background: var(--cell-match);
+    }
+
+    .cell.selected {
+      background: var(--cell-selected);
+      box-shadow: inset 0 0 0 2px var(--accent);
+      z-index: 2;
+    }
+
+    .cell.error {
+      background: rgba(244, 63, 94, 0.24) !important;
+      animation: cellShake 0.32s ease;
+    }
+
+    @keyframes cellShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-4px); }
+      40% { transform: translateX(4px); }
+      60% { transform: translateX(-3px); }
+      80% { transform: translateX(3px); }
+    }
+
+    .cell-value {
+      font-size: clamp(1.1rem, 3.6vw, 1.65rem);
+      font-weight: 700;
+      line-height: 1;
+      pointer-events: none;
+      display: inline-block;
+      transition: color 0.2s ease, text-shadow 0.2s ease;
+    }
+
+    .cell.fixed .cell-value {
+      color: #dbeafe;
+      text-shadow: 0 0 8px rgba(147, 197, 253, 0.35);
+    }
+
+    /* Zero-gravity bobbing for player-placed numbers */
+    .cell.user .cell-value {
+      color: #67e8f9;
+      text-shadow: 0 0 12px rgba(76, 201, 240, 0.72);
+      animation: zeroGravityBob var(--float-dur) ease-in-out infinite;
+      animation-delay: var(--float-delay, 0s);
+    }
+
+    .cell.user.just-placed .cell-value {
+      animation: placePop 0.32s cubic-bezier(0.2, 1.4, 0.4, 1), zeroGravityBob var(--float-dur) ease-in-out infinite 0.32s;
+    }
+
+    .cell.error .cell-value {
+      color: #fda4af;
+      text-shadow: 0 0 12px rgba(244, 63, 94, 0.85);
+    }
+
+    .cell.hint-cell .cell-value {
+      color: #6ee7b7;
+      text-shadow: 0 0 12px rgba(52, 211, 153, 0.75);
+      animation: zeroGravityBob var(--float-dur) ease-in-out infinite;
+    }
+
+    @keyframes zeroGravityBob {
+      0%, 100% {
+        transform: translateY(0) translateX(0) rotate(0deg);
+      }
+      25% {
+        transform: translateY(calc(var(--float-amp) * -1)) translateX(1.2px) rotate(1.2deg);
+      }
+      50% {
+        transform: translateY(calc(var(--float-amp) * 0.6)) translateX(-1px) rotate(-1deg);
+      }
+      75% {
+        transform: translateY(calc(var(--float-amp) * -0.5)) translateX(0.6px) rotate(0.6deg);
+      }
+    }
+
+    @keyframes placePop {
+      0% { transform: scale(0.4); opacity: 0.4; }
+      70% { transform: scale(1.2); opacity: 1; }
+      100% { transform: scale(1); }
+    }
+
+    .notes-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      width: 100%;
+      height: 100%;
+      padding: 2px;
+      pointer-events: none;
+    }
+
+    .note-num {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(0.48rem, 1.3vw, 0.68rem);
+      color: #93c5fd;
+      opacity: 0.85;
+      line-height: 1;
+    }
+
+    /* Controls */
+    .controls {
+      width: 100%;
+      max-width: 486px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .tool-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .tool-btn {
+      background: var(--bg-panel);
+      border: 1px solid rgba(138, 162, 200, 0.28);
+      color: var(--text-main);
+      border-radius: 11px;
+      padding: 9px 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: all 0.16s ease;
+    }
+
+    .tool-btn:hover {
+      border-color: var(--accent);
+      background: rgba(76, 201, 240, 0.14);
+      transform: translateY(-1px);
+    }
+
+    .tool-btn.active {
+      border-color: var(--accent-2);
+      background: rgba(168, 85, 247, 0.24);
+      box-shadow: 0 0 12px rgba(168, 85, 247, 0.35);
+      color: #f3e8ff;
+    }
+
+    .numpad {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      gap: 6px;
+    }
+
+    .num-btn {
+      background: var(--bg-panel);
+      border: 1px solid rgba(76, 201, 240, 0.32);
+      color: var(--text-main);
+      border-radius: 10px;
+      padding: 10px 0;
+      font-size: 1.12rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      transition: all 0.15s ease;
+    }
+
+    .num-btn:hover {
+      border-color: var(--accent);
+      background: rgba(76, 201, 240, 0.2);
+      transform: translateY(-2px);
+      box-shadow: 0 0 14px rgba(76, 201, 240, 0.3);
+    }
+
+    .num-btn.done {
+      opacity: 0.35;
+      border-color: rgba(52, 211, 153, 0.35);
+    }
+
+    .num-rem {
+      font-size: 0.62rem;
+      font-weight: 500;
+      color: var(--text-dim);
+    }
+
+    .phase-desc {
+      width: 100%;
+      max-width: 486px;
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--text-dim);
+      padding: 2px 8px;
+    }
+
+    .phase-desc strong {
+      color: var(--accent);
+    }
+
+    /* Overlay modal */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      background: rgba(3, 6, 18, 0.82);
+      backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+
+    .overlay.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal {
+      max-width: 420px;
+      width: 100%;
+      background: linear-gradient(155deg, rgba(16, 28, 62, 0.96), rgba(7, 12, 30, 0.98));
+      border: 1.5px solid var(--accent);
+      border-radius: 20px;
+      padding: 28px 24px;
+      text-align: center;
+      box-shadow: 0 0 50px rgba(76, 201, 240, 0.28);
+      transform: scale(0.94);
+      transition: transform 0.3s ease;
+    }
+
+    .overlay.show .modal {
+      transform: scale(1);
+    }
+
+    .modal h2 {
+      font-size: 1.45rem;
+      margin-bottom: 8px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #e0f2fe;
+    }
+
+    .modal p {
+      color: var(--text-dim);
+      font-size: 0.92rem;
+      line-height: 1.5;
+      margin-bottom: 20px;
+    }
+
+    .modal-btn {
+      background: linear-gradient(90deg, #06b6d4, #6366f1);
+      border: none;
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.92rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 12px 26px;
+      border-radius: 12px;
+      cursor: pointer;
+      box-shadow: 0 0 22px rgba(76, 201, 240, 0.35);
+      transition: transform 0.15s ease, box-shadow 0.2s ease;
+    }
+
+    .modal-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 0 28px rgba(76, 201, 240, 0.55);
+    }
+
+    @media (max-width: 520px) {
+      .hud-header {
+        padding: 10px 12px;
+      }
+      .brand h1 {
+        font-size: 1.05rem;
+      }
+      .phase-pill .p-name {
+        display: none;
+      }
+      .numpad {
+        gap: 4px;
+      }
+      .num-btn {
+        padding: 8px 0;
+        font-size: 1rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="starfield"></canvas>
+  <div class="nebula"></div>
+
+  <main class="app">
+    <header class="hud-header">
+      <div class="brand">
+        <h1>Anti-Gravity Sudoku</h1>
+        <div class="subtitle" id="phaseSubtitle">Phase 1 · Zero-G Drift (Easy)</div>
+      </div>
+      <div class="hud-actions">
+        <button class="icon-btn" id="newGameBtn" title="Generate new puzzle">↻ New</button>
+        <button class="icon-btn" id="muteBtn" title="Toggle sound (M)">🔊 Sound</button>
+      </div>
+    </header>
+
+    <section class="phase-bar" id="phaseBar" aria-label="Phase selector"></section>
+
+    <section class="telemetry">
+      <div class="stat">
+        <span class="stat-label">Time</span>
+        <span class="stat-value" id="timerDisplay">00:00</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Progress</span>
+        <span class="stat-value" id="progressDisplay">0 / 81</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Errors</span>
+        <span class="stat-value" id="mistakesDisplay">0 / 5</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Hints</span>
+        <span class="stat-value" id="hintsDisplay">3</span>
+      </div>
+    </section>
+
+    <section class="board-stage">
+      <div class="board-wrap phase-1" id="boardWrap">
+        <div class="sudoku-grid" id="sudokuGrid" role="grid" aria-label="Sudoku board"></div>
+      </div>
+    </section>
+
+    <p class="phase-desc" id="phaseDesc"></p>
+
+    <section class="controls">
+      <div class="tool-row">
+        <button class="tool-btn" id="undoBtn" title="Undo (Z)">↶ Undo</button>
+        <button class="tool-btn" id="eraseBtn" title="Erase (Backspace)">⌫ Erase</button>
+        <button class="tool-btn" id="notesBtn" title="Toggle notes (N)">✎ Notes</button>
+        <button class="tool-btn" id="hintBtn" title="Use hint (H)">✦ Hint</button>
+      </div>
+      <div class="numpad" id="numpad"></div>
+    </section>
+  </main>
+
+  <div class="overlay" id="overlay">
+    <div class="modal">
+      <h2 id="modalTitle">Phase Complete</h2>
+      <p id="modalText">Zero-G alignment stabilized.</p>
+      <button class="modal-btn" id="modalBtn">Next Phase →</button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // ===== Phase Definitions =====
+      const PHASES = [
+        {
+          id: 1,
+          name: 'Zero-G Drift',
+          difficulty: 'Easy',
+          clues: 42,
+          maxErrors: 5,
+          hints: 3,
+          floatAmp: '3.5px',
+          floatDur: '3.2s',
+          starSpeed: 0.25,
+          desc: '<strong>Phase 1 (Easy):</strong> Classic 9×9 Sudoku where placed numbers gently float in zero-gravity.'
+        },
+        {
+          id: 2,
+          name: 'Low Orbit',
+          difficulty: 'Medium',
+          clues: 35,
+          maxErrors: 5,
+          hints: 3,
+          floatAmp: '4.6px',
+          floatDur: '2.7s',
+          starSpeed: 0.45,
+          desc: '<strong>Phase 2 (Medium):</strong> Subtle orbital tilt engages as the grid drifts above the planet.'
+        },
+        {
+          id: 3,
+          name: 'Ion Drift',
+          difficulty: 'Hard',
+          clues: 30,
+          maxErrors: 4,
+          hints: 2,
+          floatAmp: '5.5px',
+          floatDur: '2.3s',
+          starSpeed: 0.7,
+          desc: '<strong>Phase 3 (Hard):</strong> Magnetic ion currents amplify the zero-G oscillation.'
+        },
+        {
+          id: 4,
+          name: 'Event Horizon',
+          difficulty: 'Expert',
+          clues: 26,
+          maxErrors: 3,
+          hints: 2,
+          floatAmp: '6.2px',
+          floatDur: '1.9s',
+          starSpeed: 1.05,
+          desc: '<strong>Phase 4 (Expert):</strong> High gravity distortion. Shield tolerance drops to 3 errors.'
+        },
+        {
+          id: 5,
+          name: 'Singularity',
+          difficulty: 'Master',
+          clues: 23,
+          maxErrors: 3,
+          hints: 1,
+          floatAmp: '7px',
+          floatDur: '1.6s',
+          starSpeed: 1.6,
+          desc: '<strong>Phase 5 (Master):</strong> Full warp starfield and intense anti-gravity oscillation.'
+        }
+      ];
+
+      // ===== Web Audio API Synthesizer =====
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+        }
+
+        ensure() {
+          if (this.muted) return null;
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return null;
+            this.ctx = new AudioCtx();
+          }
+          if (this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+          return this.ctx;
+        }
+
+        toggleMute() {
+          this.muted = !this.muted;
+          return this.muted;
+        }
+
+        playSelect() {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(620, now);
+          osc.frequency.exponentialRampToValueAtTime(480, now + 0.045);
+          gain.gain.setValueAtTime(0.05, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.055);
+        }
+
+        playChime(num = 5) {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const baseFreq = 392 + num * 48; // scales gracefully with 1-9
+          const freqs = [baseFreq, baseFreq * 1.5];
+          freqs.forEach((f, i) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = i === 0 ? 'sine' : 'triangle';
+            osc.frequency.setValueAtTime(f, now);
+            gain.gain.setValueAtTime(i === 0 ? 0.14 : 0.06, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42 + i * 0.12);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.56);
+          });
+        }
+
+        playErrorBuzz() {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(165, now);
+          osc.frequency.linearRampToValueAtTime(98, now + 0.24);
+          gain.gain.setValueAtTime(0.11, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.28);
+        }
+
+        playPhaseShift() {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const bufferSize = Math.floor(ctx.sampleRate * 0.65);
+          const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = Math.random() * 2 - 1;
+          }
+          const noise = ctx.createBufferSource();
+          noise.buffer = buffer;
+
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(220, now);
+          filter.frequency.exponentialRampToValueAtTime(2400, now + 0.35);
+          filter.frequency.exponentialRampToValueAtTime(340, now + 0.65);
+          filter.Q.value = 2.6;
+
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.16, now + 0.22);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+
+          noise.connect(filter);
+          filter.connect(gain);
+          gain.connect(ctx.destination);
+          noise.start(now);
+          noise.stop(now + 0.66);
+
+          // Harmonic synth sweep
+          const osc = ctx.createOscillator();
+          const oscGain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(180, now);
+          osc.frequency.exponentialRampToValueAtTime(720, now + 0.45);
+          oscGain.gain.setValueAtTime(0.06, now);
+          oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
+          osc.connect(oscGain);
+          oscGain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.55);
+        }
+
+        playVictory() {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const chord = [523.25, 659.25, 783.99, 1046.5];
+          chord.forEach((f, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'triangle';
+            const t = now + idx * 0.1;
+            osc.frequency.setValueAtTime(f, t);
+            gain.gain.setValueAtTime(0.12, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.75);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.8);
+          });
+        }
+      }
+
+      const sound = new SoundEngine();
+
+      // ===== Animated Starfield Canvas =====
+      const canvas = document.getElementById('starfield');
+      const ctx2d = canvas.getContext('2d');
+      let stars = [];
+      let starSpeed = 0.25;
+
+      function resizeCanvas() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        if (stars.length === 0) initStars();
+      }
+
+      function initStars() {
+        stars = [];
+        const count = Math.min(200, Math.floor((canvas.width * canvas.height) / 6500));
+        for (let i = 0; i < count; i++) {
+          stars.push({
+            x: Math.random() * canvas.width,
+            y: Math.random() * canvas.height,
+            r: Math.random() * 1.7 + 0.3,
+            alpha: Math.random() * 0.75 + 0.2,
+            speed: Math.random() * 0.7 + 0.3,
+            twinkle: Math.random() * Math.PI * 2
+          });
+        }
+      }
+
+      function animateStars() {
+        ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+        for (const s of stars) {
+          s.y += s.speed * starSpeed;
+          s.twinkle += 0.025;
+          if (s.y > canvas.height + 4) {
+            s.y = -4;
+            s.x = Math.random() * canvas.width;
+          }
+          const a = s.alpha * (0.65 + 0.35 * Math.sin(s.twinkle));
+          ctx2d.beginPath();
+          ctx2d.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx2d.fillStyle = `rgba(210, 232, 255, ${a.toFixed(3)})`;
+          ctx2d.fill();
+        }
+        requestAnimationFrame(animateStars);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+      animateStars();
+
+      // ===== Sudoku Generator =====
+      function shuffle(arr) {
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        return arr;
+      }
+
+      function isValidPlacement(grid, r, c, num) {
+        for (let i = 0; i < 9; i++) {
+          if (grid[r][i] === num || grid[i][c] === num) return false;
+        }
+        const br = Math.floor(r / 3) * 3;
+        const bc = Math.floor(c / 3) * 3;
+        for (let i = 0; i < 3; i++) {
+          for (let j = 0; j < 3; j++) {
+            if (grid[br + i][bc + j] === num) return false;
+          }
+        }
+        return true;
+      }
+
+      function fillGrid(grid) {
+        for (let r = 0; r < 9; r++) {
+          for (let c = 0; c < 9; c++) {
+            if (grid[r][c] === 0) {
+              const nums = shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+              for (const n of nums) {
+                if (isValidPlacement(grid, r, c, n)) {
+                  grid[r][c] = n;
+                  if (fillGrid(grid)) return true;
+                  grid[r][c] = 0;
+                }
+              }
+              return false;
+            }
+          }
+        }
+        return true;
+      }
+
+      function generatePuzzle(clues) {
+        const solution = Array.from({ length: 9 }, () => Array(9).fill(0));
+        fillGrid(solution);
+        const puzzle = solution.map(row => [...row]);
+        const indices = shuffle(Array.from({ length: 81 }, (_, i) => i));
+        let toRemove = 81 - clues;
+        for (const idx of indices) {
+          if (toRemove <= 0) break;
+          const r = Math.floor(idx / 9);
+          const c = idx % 9;
+          puzzle[r][c] = 0;
+          toRemove--;
+        }
+        return { puzzle, solution };
+      }
+
+      // ===== Game State =====
+      let currentPhaseIdx = 0;
+      const completedPhases = new Set();
+      let puzzle = [];
+      let solution = [];
+      let board = [];
+      let fixed = [];
+      let hintsUsedCells = new Set();
+      let notes = Array.from({ length: 9 }, () => Array.from({ length: 9 }, () => new Set()));
+      let history = [];
+      let selected = { r: -1, c: -1 };
+      let notesMode = false;
+      let mistakes = 0;
+      let hintsLeft = 3;
+      let seconds = 0;
+      let timerId = null;
+      let gameActive = true;
+      let lastPlacedKey = null;
+
+      // ===== DOM Refs =====
+      const phaseBar = document.getElementById('phaseBar');
+      const phaseSubtitle = document.getElementById('phaseSubtitle');
+      const phaseDesc = document.getElementById('phaseDesc');
+      const boardWrap = document.getElementById('boardWrap');
+      const gridEl = document.getElementById('sudokuGrid');
+      const numpadEl = document.getElementById('numpad');
+      const timerDisplay = document.getElementById('timerDisplay');
+      const progressDisplay = document.getElementById('progressDisplay');
+      const mistakesDisplay = document.getElementById('mistakesDisplay');
+      const hintsDisplay = document.getElementById('hintsDisplay');
+      const muteBtn = document.getElementById('muteBtn');
+      const notesBtn = document.getElementById('notesBtn');
+      const overlay = document.getElementById('overlay');
+      const modalTitle = document.getElementById('modalTitle');
+      const modalText = document.getElementById('modalText');
+      const modalBtn = document.getElementById('modalBtn');
+
+      // ===== Build Static UI =====
+      function renderPhaseBar() {
+        phaseBar.innerHTML = '';
+        PHASES.forEach((p, idx) => {
+          const pill = document.createElement('button');
+          pill.className = 'phase-pill';
+          if (idx === currentPhaseIdx) pill.classList.add('active');
+          if (completedPhases.has(idx)) pill.classList.add('completed');
+          pill.innerHTML = `<div class="p-num">Phase ${p.id}</div><div class="p-name">${p.name}</div>`;
+          pill.addEventListener('click', () => {
+            if (idx !== currentPhaseIdx) {
+              sound.playPhaseShift();
+              startPhase(idx);
+            }
+          });
+          phaseBar.appendChild(pill);
+        });
+      }
+
+      function renderNumpad() {
+        numpadEl.innerHTML = '';
+        for (let n = 1; n <= 9; n++) {
+          const count = countDigit(n);
+          const rem = 9 - count;
+          const btn = document.createElement('button');
+          btn.className = 'num-btn' + (rem <= 0 ? ' done' : '');
+          btn.innerHTML = `<span>${n}</span><span class="num-rem">${rem > 0 ? rem : '✓'}</span>`;
+          btn.addEventListener('click', () => inputNumber(n));
+          numpadEl.appendChild(btn);
+        }
+      }
+
+      function countDigit(n) {
+        let total = 0;
+        for (let r = 0; r < 9; r++) {
+          for (let c = 0; c < 9; c++) {
+            if (board[r][c] === n && board[r][c] === solution[r][c]) total++;
+          }
+        }
+        return total;
+      }
+
+      function renderGrid() {
+        gridEl.innerHTML = '';
+        const selVal =
+          selected.r >= 0 && selected.c >= 0 ? board[selected.r][selected.c] : 0;
+
+        for (let r = 0; r < 9; r++) {
+          for (let c = 0; c < 9; c++) {
+            const cell = document.createElement('div');
+            cell.className = 'cell';
+            if ((c + 1) % 3 === 0 && c < 8) cell.classList.add('box-right');
+            if ((r + 1) % 3 === 0 && r < 8) cell.classList.add('box-bottom');
+            if (c === 8) cell.classList.add('no-right');
+            if (r === 8) cell.classList.add('no-bottom');
+
+            const isSelected = selected.r === r && selected.c === c;
+            const sameRow = selected.r === r;
+            const sameCol = selected.c === c;
+            const sameBox =
+              selected.r >= 0 &&
+              Math.floor(selected.r / 3) === Math.floor(r / 3) &&
+              Math.floor(selected.c / 3) === Math.floor(c / 3);
+
+            if (isSelected) cell.classList.add('selected');
+            else if (sameRow || sameCol || sameBox) cell.classList.add('peer');
+
+            const val = board[r][c];
+            if (selVal !== 0 && val === selVal && !isSelected) {
+              cell.classList.add('match');
+            }
+
+            const key = `${r}-${c}`;
+            const floatDelay = ((r * 7 + c * 3) % 17) * -0.22;
+            cell.style.setProperty('--float-delay', `${floatDelay.toFixed(2)}s`);
+
+            if (fixed[r][c]) {
+              cell.classList.add('fixed');
+              cell.innerHTML = `<span class="cell-value">${val}</span>`;
+            } else if (val !== 0) {
+              if (hintsUsedCells.has(key)) cell.classList.add('hint-cell');
+              else cell.classList.add('user');
+              if (val !== solution[r][c]) cell.classList.add('error');
+              if (key === lastPlacedKey) cell.classList.add('just-placed');
+              cell.innerHTML = `<span class="cell-value">${val}</span>`;
+            } else if (notes[r][c].size > 0) {
+              const nGrid = document.createElement('div');
+              nGrid.className = 'notes-grid';
+              for (let n = 1; n <= 9; n++) {
+                const span = document.createElement('span');
+                span.className = 'note-num';
+                span.textContent = notes[r][c].has(n) ? n : '';
+                nGrid.appendChild(span);
+              }
+              cell.appendChild(nGrid);
+            }
+
+            cell.addEventListener('click', () => {
+              selected = { r, c };
+              sound.playSelect();
+              renderGrid();
+            });
+
+            gridEl.appendChild(cell);
+          }
+        }
+        lastPlacedKey = null;
+      }
+
+      function updateTelemetry() {
+        const phase = PHASES[currentPhaseIdx];
+        const mm = String(Math.floor(seconds / 60)).padStart(2, '0');
+        const ss = String(seconds % 60).padStart(2, '0');
+        timerDisplay.textContent = `${mm}:${ss}`;
+
+        let filled = 0;
+        for (let r = 0; r < 9; r++) {
+          for (let c = 0; c < 9; c++) {
+            if (board[r][c] === solution[r][c]) filled++;
+          }
+        }
+        progressDisplay.textContent = `${filled} / 81`;
+
+        mistakesDisplay.textContent = `${mistakes} / ${phase.maxErrors}`;
+        mistakesDisplay.className = 'stat-value';
+        if (mistakes >= phase.maxErrors) mistakesDisplay.classList.add('danger');
+        else if (mistakes >= phase.maxErrors - 1) mistakesDisplay.classList.add('warn');
+
+        hintsDisplay.textContent = hintsLeft;
+      }
+
+      function startTimer() {
+        clearInterval(timerId);
+        timerId = setInterval(() => {
+          if (gameActive) {
+            seconds++;
+            updateTelemetry();
+          }
+        }, 1000);
+      }
+
+      // ===== Core Actions =====
+      function startPhase(idx) {
+        currentPhaseIdx = idx;
+        const phase = PHASES[idx];
+        const generated = generatePuzzle(phase.clues);
+        puzzle = generated.puzzle;
+        solution = generated.solution;
+        board = puzzle.map(row => [...row]);
+        fixed = puzzle.map(row => row.map(v => v !== 0));
+        notes = Array.from({ length: 9 }, () => Array.from({ length: 9 }, () => new Set()));
+        hintsUsedCells = new Set();
+        history = [];
+        selected = { r: -1, c: -1 };
+        mistakes = 0;
+        hintsLeft = phase.hints;
+        seconds = 0;
+        gameActive = true;
+        starSpeed = phase.starSpeed;
+
+        document.documentElement.style.setProperty('--float-amp', phase.floatAmp);
+        document.documentElement.style.setProperty('--float-dur', phase.floatDur);
+        boardWrap.className = `board-wrap phase-${phase.id}`;
+        phaseSubtitle.textContent = `Phase ${phase.id} · ${phase.name} (${phase.difficulty})`;
+        phaseDesc.innerHTML = phase.desc;
+        overlay.classList.remove('show');
+
+        renderPhaseBar();
+        renderGrid();
+        renderNumpad();
+        updateTelemetry();
+        startTimer();
+      }
+
+      function pushHistory(r, c, prevVal, prevNotes) {
+        history.push({ r, c, prevVal, prevNotes: new Set(prevNotes) });
+      }
+
+      function inputNumber(n) {
+        if (!gameActive || selected.r < 0 || selected.c < 0) return;
+        const { r, c } = selected;
+        if (fixed[r][c]) return;
+
+        if (notesMode) {
+          pushHistory(r, c, board[r][c], notes[r][c]);
+          board[r][c] = 0;
+          if (notes[r][c].has(n)) notes[r][c].delete(n);
+          else notes[r][c].add(n);
+          sound.playSelect();
+          renderGrid();
+          return;
+        }
+
+        if (board[r][c] === n) return;
+        pushHistory(r, c, board[r][c], notes[r][c]);
+        board[r][c] = n;
+        notes[r][c].clear();
+        lastPlacedKey = `${r}-${c}`;
+
+        if (n === solution[r][c]) {
+          sound.playChime(n);
+          // Clear matching note in peers
+          for (let i = 0; i < 9; i++) {
+            notes[r][i].delete(n);
+            notes[i][c].delete(n);
+          }
+          const br = Math.floor(r / 3) * 3;
+          const bc = Math.floor(c / 3) * 3;
+          for (let i = 0; i < 3; i++) {
+            for (let j = 0; j < 3; j++) notes[br + i][bc + j].delete(n);
+          }
+        } else {
+          mistakes++;
+          sound.playErrorBuzz();
+          const phase = PHASES[currentPhaseIdx];
+          if (mistakes >= phase.maxErrors) {
+            gameActive = false;
+            showModal(
+              'Shields Depleted',
+              `Hull integrity lost in Phase ${phase.id} (${phase.name}). Retry this phase to stabilize the orbit.`,
+              'Retry Phase',
+              () => startPhase(currentPhaseIdx)
+            );
+          }
+        }
+
+        renderGrid();
+        renderNumpad();
+        updateTelemetry();
+        checkWin();
+      }
+
+      function eraseCell() {
+        if (!gameActive || selected.r < 0 || selected.c < 0) return;
+        const { r, c } = selected;
+        if (fixed[r][c]) return;
+        if (board[r][c] === 0 && notes[r][c].size === 0) return;
+        pushHistory(r, c, board[r][c], notes[r][c]);
+        board[r][c] = 0;
+        notes[r][c].clear();
+        sound.playSelect();
+        renderGrid();
+        renderNumpad();
+        updateTelemetry();
+      }
+
+      function undoMove() {
+        if (!gameActive || history.length === 0) return;
+        const last = history.pop();
+        board[last.r][last.c] = last.prevVal;
+        notes[last.r][last.c] = last.prevNotes;
+        selected = { r: last.r, c: last.c };
+        sound.playSelect();
+        renderGrid();
+        renderNumpad();
+        updateTelemetry();
+      }
+
+      function useHint() {
+        if (!gameActive || hintsLeft <= 0) return;
+        let target = null;
+        if (
+          selected.r >= 0 &&
+          selected.c >= 0 &&
+          !fixed[selected.r][selected.c] &&
+          board[selected.r][selected.c] !== solution[selected.r][selected.c]
+        ) {
+          target = { r: selected.r, c: selected.c };
+        } else {
+          const candidates = [];
+          for (let r = 0; r < 9; r++) {
+            for (let c = 0; c < 9; c++) {
+              if (board[r][c] !== solution[r][c]) candidates.push({ r, c });
+            }
+          }
+          if (candidates.length === 0) return;
+          target = candidates[Math.floor(Math.random() * candidates.length)];
+        }
+
+        hintsLeft--;
+        selected = target;
+        board[target.r][target.c] = solution[target.r][target.c];
+        notes[target.r][target.c].clear();
+        hintsUsedCells.add(`${target.r}-${target.c}`);
+        lastPlacedKey = `${target.r}-${target.c}`;
+        sound.playChime(board[target.r][target.c]);
+        renderGrid();
+        renderNumpad();
+        updateTelemetry();
+        checkWin();
+      }
+
+      function checkWin() {
+        for (let r = 0; r < 9; r++) {
+          for (let c = 0; c < 9; c++) {
+            if (board[r][c] !== solution[r][c]) return;
+          }
+        }
+        gameActive = false;
+        completedPhases.add(currentPhaseIdx);
+        renderPhaseBar();
+        sound.playVictory();
+
+        if (currentPhaseIdx < PHASES.length - 1) {
+          const next = PHASES[currentPhaseIdx + 1];
+          showModal(
+            `Phase ${PHASES[currentPhaseIdx].id} Complete!`,
+            `Orbit stabilized in ${timerDisplay.textContent}. Ready to warp to Phase ${next.id}: ${next.name} (${next.difficulty})?`,
+            `Warp to Phase ${next.id} →`,
+            () => {
+              sound.playPhaseShift();
+              startPhase(currentPhaseIdx + 1);
+            }
+          );
+        } else {
+          showModal(
+            'Mission Complete!',
+            'You mastered all 5 Anti-Gravity Sudoku phases and stabilized the Singularity!',
+            'Play Again',
+            () => {
+              sound.playPhaseShift();
+              startPhase(0);
+            }
+          );
+        }
+      }
+
+      function showModal(title, text, btnLabel, onClick) {
+        modalTitle.textContent = title;
+        modalText.textContent = text;
+        modalBtn.textContent = btnLabel;
+        modalBtn.onclick = onClick;
+        overlay.classList.add('show');
+      }
+
+      // ===== Event Listeners =====
+      document.getElementById('newGameBtn').addEventListener('click', () => {
+        sound.playPhaseShift();
+        startPhase(currentPhaseIdx);
+      });
+
+      muteBtn.addEventListener('click', () => {
+        const muted = sound.toggleMute();
+        muteBtn.textContent = muted ? '🔇 Muted' : '🔊 Sound';
+        muteBtn.classList.toggle('muted', muted);
+      });
+
+      document.getElementById('undoBtn').addEventListener('click', undoMove);
+      document.getElementById('eraseBtn').addEventListener('click', eraseCell);
+      document.getElementById('hintBtn').addEventListener('click', useHint);
+
+      notesBtn.addEventListener('click', () => {
+        notesMode = !notesMode;
+        notesBtn.classList.toggle('active', notesMode);
+        sound.playSelect();
+      });
+
+      window.addEventListener('keydown', (e) => {
+        const key = e.key;
+        if (key >= '1' && key <= '9') {
+          inputNumber(Number(key));
+        } else if (key === 'Backspace' || key === 'Delete' || key === '0') {
+          eraseCell();
+        } else if (key === 'n' || key === 'N') {
+          notesMode = !notesMode;
+          notesBtn.classList.toggle('active', notesMode);
+          sound.playSelect();
+        } else if (key === 'z' || key === 'Z' || key === 'u' || key === 'U') {
+          undoMove();
+        } else if (key === 'h' || key === 'H') {
+          useHint();
+        } else if (key === 'm' || key === 'M') {
+          const muted = sound.toggleMute();
+          muteBtn.textContent = muted ? '🔇 Muted' : '🔊 Sound';
+          muteBtn.classList.toggle('muted', muted);
+        } else if (key === 'ArrowUp' || key === 'w' || key === 'W') {
+          e.preventDefault();
+          selected.r = selected.r <= 0 ? 8 : selected.r - 1;
+          if (selected.c < 0) selected.c = 0;
+          renderGrid();
+        } else if (key === 'ArrowDown' || key === 's' || key === 'S') {
+          e.preventDefault();
+          selected.r = selected.r >= 8 ? 0 : selected.r + 1;
+          if (selected.c < 0) selected.c = 0;
+          renderGrid();
+        } else if (key === 'ArrowLeft' || key === 'a' || key === 'A') {
+          e.preventDefault();
+          selected.c = selected.c <= 0 ? 8 : selected.c - 1;
+          if (selected.r < 0) selected.r = 0;
+          renderGrid();
+        } else if (key === 'ArrowRight' || key === 'd' || key === 'D') {
+          e.preventDefault();
+          selected.c = selected.c >= 8 ? 0 : selected.c + 1;
+          if (selected.r < 0) selected.r = 0;
+          renderGrid();
+        }
+      });
+
+      // Boot
+      startPhase(0);
+    })();
+  </script>
+</body>
+</html>
