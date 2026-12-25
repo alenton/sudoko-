@@ -404,6 +404,58 @@
       animation-delay: var(--float-delay, 0s);
     }
 
+    /* Phase 2/5: Solar Breeze drift on unpinned numbers */
+    .cell.solar-drift .cell-value {
+      transform: translate(var(--drift-x, 0px), var(--drift-y, 0px)) rotate(var(--drift-r, 0deg));
+      transition: transform 1.2s ease-in-out;
+      animation: none;
+    }
+
+    /* Completed 3x3 box pins its tiles */
+    .cell.box-pinned {
+      box-shadow: inset 0 0 10px rgba(52, 211, 153, 0.16);
+    }
+    .cell.box-pinned .cell-value {
+      color: #6ee7b7;
+      text-shadow: 0 0 10px rgba(52, 211, 153, 0.55);
+      animation: none !important;
+      transform: none !important;
+    }
+
+    /* Phase 3/5: Gravity Flip (180 degrees) */
+    .sudoku-grid.gravity-flip .cell-value {
+      transform: rotate(180deg) !important;
+      transition: transform 0.65s cubic-bezier(0.4, 0, 0.2, 1);
+      animation: none !important;
+    }
+
+    /* Phase 4/5: Locked hint tile */
+    .cell.locked-hint .cell-value {
+      color: #fbbf24 !important;
+      text-shadow: 0 0 12px rgba(251, 191, 36, 0.8) !important;
+      animation: none !important;
+      transform: none !important;
+    }
+
+    .board-wrap.phase-5 {
+      animation: none;
+      transform-style: preserve-3d;
+      will-change: transform;
+    }
+
+    .status-banner {
+      width: 100%;
+      max-width: 486px;
+      min-height: 24px;
+      text-align: center;
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--accent-3);
+      text-shadow: 0 0 10px rgba(245, 158, 11, 0.4);
+    }
+
     .cell.user.just-placed .cell-value {
       animation: placePop 0.32s cubic-bezier(0.2, 1.4, 0.4, 1), zeroGravityBob var(--float-dur) ease-in-out infinite 0.32s;
     }
@@ -694,6 +746,7 @@
       </div>
     </section>
 
+    <div class="status-banner" id="statusBanner"></div>
     <p class="phase-desc" id="phaseDesc"></p>
 
     <section class="controls">
@@ -729,55 +782,70 @@
           floatAmp: '3.5px',
           floatDur: '3.2s',
           starSpeed: 0.25,
+          hasSolarBreeze: false,
+          hasGravityFlip: false,
+          hasMouseTilt: false,
           desc: '<strong>Phase 1 (Easy):</strong> Classic 9×9 Sudoku where placed numbers gently float in zero-gravity.'
         },
         {
           id: 2,
-          name: 'Low Orbit',
+          name: 'Solar Breeze',
           difficulty: 'Medium',
           clues: 35,
           maxErrors: 5,
           hints: 3,
-          floatAmp: '4.6px',
-          floatDur: '2.7s',
+          floatAmp: '4.2px',
+          floatDur: '2.8s',
           starSpeed: 0.45,
-          desc: '<strong>Phase 2 (Medium):</strong> Subtle orbital tilt engages as the grid drifts above the planet.'
+          hasSolarBreeze: true,
+          hasGravityFlip: false,
+          hasMouseTilt: false,
+          desc: '<strong>Phase 2 (Medium):</strong> Periodic Solar Breeze nudges unpinned numbers off-center until a 3×3 box is completed.'
         },
         {
           id: 3,
-          name: 'Ion Drift',
-          difficulty: 'Hard',
+          name: 'Gravity Flip',
+          difficulty: 'Medium-Hard',
           clues: 30,
           maxErrors: 4,
-          hints: 2,
-          floatAmp: '5.5px',
-          floatDur: '2.3s',
+          hints: 3,
+          floatAmp: '4.8px',
+          floatDur: '2.4s',
           starSpeed: 0.7,
-          desc: '<strong>Phase 3 (Hard):</strong> Magnetic ion currents amplify the zero-G oscillation.'
+          hasSolarBreeze: false,
+          hasGravityFlip: true,
+          hasMouseTilt: false,
+          desc: '<strong>Phase 3 (Medium-Hard):</strong> Numbers flip upside-down (180°) for 10 seconds every minute.'
         },
         {
           id: 4,
-          name: 'Event Horizon',
-          difficulty: 'Expert',
+          name: 'Turbulence',
+          difficulty: 'Hard',
           clues: 26,
-          maxErrors: 3,
-          hints: 2,
-          floatAmp: '6.2px',
-          floatDur: '1.9s',
+          maxErrors: 4,
+          hints: 3,
+          floatAmp: '6.8px',
+          floatDur: '1.35s',
           starSpeed: 1.05,
-          desc: '<strong>Phase 4 (Expert):</strong> High gravity distortion. Shield tolerance drops to 3 errors.'
+          hasSolarBreeze: false,
+          hasGravityFlip: false,
+          hasMouseTilt: false,
+          desc: '<strong>Phase 4 (Hard):</strong> Faster zero-G turbulence with a 3-hint limit to lock tiles in place.'
         },
         {
           id: 5,
           name: 'Singularity',
-          difficulty: 'Master',
+          difficulty: 'Expert',
           clues: 23,
           maxErrors: 3,
-          hints: 1,
+          hints: 3,
           floatAmp: '7px',
-          floatDur: '1.6s',
+          floatDur: '1.3s',
           starSpeed: 1.6,
-          desc: '<strong>Phase 5 (Master):</strong> Full warp starfield and intense anti-gravity oscillation.'
+          hasSolarBreeze: true,
+          hasGravityFlip: true,
+          hasMouseTilt: true,
+          desc: '<strong>Phase 5 (Expert):</strong> Drifting tiles, gravity flips, mouse-reactive board tilt, and a 3-mistake limit.'
         }
       ];
 
@@ -1053,11 +1121,91 @@
       let timerId = null;
       let gameActive = true;
       let lastPlacedKey = null;
+      let solarBreezeActive = false;
+      let solarDriftOffsets = {};
+      let gravityFlipped = false;
+
+      function isBoxComplete(r, c) {
+        const br = Math.floor(r / 3) * 3;
+        const bc = Math.floor(c / 3) * 3;
+        for (let i = 0; i < 3; i++) {
+          for (let j = 0; j < 3; j++) {
+            if (board[br + i][bc + j] !== solution[br + i][bc + j]) return false;
+          }
+        }
+        return true;
+      }
+
+      function triggerSolarBreeze() {
+        solarBreezeActive = true;
+        solarDriftOffsets = {};
+        for (let r = 0; r < 9; r++) {
+          for (let c = 0; c < 9; c++) {
+            const key = `${r}-${c}`;
+            if (!fixed[r][c] && board[r][c] !== 0 && !hintsUsedCells.has(key) && !isBoxComplete(r, c)) {
+              const dx = (Math.random() * 12 - 6).toFixed(1);
+              const dy = (Math.random() * 10 - 5).toFixed(1);
+              const dr = (Math.random() * 14 - 7).toFixed(1);
+              solarDriftOffsets[key] = { dx, dy, dr };
+            }
+          }
+        }
+        renderGrid();
+      }
+
+      function clearSolarBreeze() {
+        solarBreezeActive = false;
+        solarDriftOffsets = {};
+        renderGrid();
+      }
+
+      function updatePhaseEffects() {
+        const phase = PHASES[currentPhaseIdx];
+        const parts = [];
+
+        // Solar Breeze: 6 seconds on every 14 seconds in Phases 2 & 5
+        if (phase.hasSolarBreeze) {
+          const cycle = seconds % 14;
+          if (cycle >= 6 && cycle < 12) {
+            if (!solarBreezeActive) triggerSolarBreeze();
+            parts.push(`☀ Solar Breeze active (${12 - cycle}s)`);
+          } else {
+            if (solarBreezeActive) clearSolarBreeze();
+            if (cycle >= 3 && cycle < 6) {
+              parts.push(`Solar Breeze in ${6 - cycle}s`);
+            }
+          }
+        } else if (solarBreezeActive) {
+          clearSolarBreeze();
+        }
+
+        // Gravity Flip: 10 seconds every minute (seconds 50..59) in Phases 3 & 5
+        if (phase.hasGravityFlip) {
+          const secInMin = seconds % 60;
+          const shouldFlip = secInMin >= 50;
+          if (shouldFlip !== gravityFlipped) {
+            gravityFlipped = shouldFlip;
+            gridEl.classList.toggle('gravity-flip', gravityFlipped);
+            sound.playPhaseShift();
+          }
+          if (gravityFlipped) {
+            parts.push(`↻ Gravity Flip! (${60 - secInMin}s)`);
+          } else if (secInMin >= 40) {
+            parts.push(`Gravity Flip in ${50 - secInMin}s`);
+          }
+        } else if (gravityFlipped) {
+          gravityFlipped = false;
+          gridEl.classList.remove('gravity-flip');
+        }
+
+        statusBanner.textContent = parts.join('  ·  ');
+      }
 
       // ===== DOM Refs =====
       const phaseBar = document.getElementById('phaseBar');
       const phaseSubtitle = document.getElementById('phaseSubtitle');
       const phaseDesc = document.getElementById('phaseDesc');
+      const statusBanner = document.getElementById('statusBanner');
       const boardWrap = document.getElementById('boardWrap');
       const gridEl = document.getElementById('sudokuGrid');
       const numpadEl = document.getElementById('numpad');
@@ -1152,8 +1300,17 @@
               cell.classList.add('fixed');
               cell.innerHTML = `<span class="cell-value">${val}</span>`;
             } else if (val !== 0) {
-              if (hintsUsedCells.has(key)) cell.classList.add('hint-cell');
+              const boxPinned = isBoxComplete(r, c);
+              if (hintsUsedCells.has(key)) cell.classList.add('locked-hint');
+              else if (boxPinned) cell.classList.add('box-pinned');
               else cell.classList.add('user');
+              if (solarBreezeActive && solarDriftOffsets[key] && !boxPinned && !hintsUsedCells.has(key)) {
+                const o = solarDriftOffsets[key];
+                cell.classList.add('solar-drift');
+                cell.style.setProperty('--drift-x', `${o.dx}px`);
+                cell.style.setProperty('--drift-y', `${o.dy}px`);
+                cell.style.setProperty('--drift-r', `${o.dr}deg`);
+              }
               if (val !== solution[r][c]) cell.classList.add('error');
               if (key === lastPlacedKey) cell.classList.add('just-placed');
               cell.innerHTML = `<span class="cell-value">${val}</span>`;
@@ -1208,6 +1365,7 @@
         timerId = setInterval(() => {
           if (gameActive) {
             seconds++;
+            updatePhaseEffects();
             updateTelemetry();
           }
         }, 1000);
@@ -1231,6 +1389,12 @@
         seconds = 0;
         gameActive = true;
         starSpeed = phase.starSpeed;
+        solarBreezeActive = false;
+        solarDriftOffsets = {};
+        gravityFlipped = false;
+        gridEl.classList.remove('gravity-flip');
+        boardWrap.style.transform = '';
+        statusBanner.textContent = '';
 
         document.documentElement.style.setProperty('--float-amp', phase.floatAmp);
         document.documentElement.style.setProperty('--float-dur', phase.floatDur);
@@ -1427,6 +1591,20 @@
         notesMode = !notesMode;
         notesBtn.classList.toggle('active', notesMode);
         sound.playSelect();
+      });
+
+      // Phase 5: Mouse-reactive board tilt
+      window.addEventListener('mousemove', (e) => {
+        const phase = PHASES[currentPhaseIdx];
+        if (!phase || !phase.hasMouseTilt) return;
+        const rect = boardWrap.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const dx = (e.clientX - cx) / (window.innerWidth / 2);
+        const dy = (e.clientY - cy) / (window.innerHeight / 2);
+        const rotY = (dx * 7).toFixed(2);
+        const rotX = (-dy * 7).toFixed(2);
+        boardWrap.style.transform = `rotateX(${rotX}deg) rotateY(${rotY}deg)`;
       });
 
       window.addEventListener('keydown', (e) => {
